@@ -12,3 +12,6 @@ dependencies = []
 
 [project.scripts]
 memory-arch = "memory_arch.cli:main"
+
+[tool.setuptools]
+packages = ["memory_arch"]
