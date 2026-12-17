@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "memory-arch"
+version = "0.1.0"
+description = "Memory for LLM agents with three storage tiers, consolidation and forgetting"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+memory-arch = "memory_arch.cli:main"
