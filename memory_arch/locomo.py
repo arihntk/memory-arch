@@ -3,6 +3,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import json
+import math
 from pathlib import Path
 import re
 import string
@@ -632,6 +633,83 @@ def extractive_answer(
     return REFUSAL
 
 
+class IdfTable:
+    def __init__(self, texts: Sequence[str]) -> None:
+        df: Counter[str] = Counter()
+        for text in texts:
+            df.update(set(tokenize(text)))
+        total = max(1, len(texts))
+        self._idf = {t: math.log((total + 1.0) / (c + 1.0)) + 1.0 for t, c in df.items()}
+
+    def __call__(self, term: str) -> float:
+        return self._idf.get(term, 1.0)
+
+
+SPAN_STOP = frozenset(
+    "the a an and but or so if then this that these those my your his her their our its me us them "
+    "him we you they he she there here what when where who why how because about from with for to in "
+    "on at by as of not can could would should will may might must do does did is are was were have has "
+    "had i".split()
+)
+SPAN_SPLIT_RE = re.compile(r"(?<=[.!?;])\s+|\s+(?=and\b|but\b|so\b|because\b)")
+SPAN_TOKEN_RE = re.compile(r"[A-Za-z0-9']+|[^\sA-Za-z0-9']")
+
+
+def _span_answer(question: str, memories: Sequence[RetrievedMemory], k: int, idf: IdfTable) -> str:
+    terms = [t for t in tokenize(question) if t not in SPAN_STOP]
+    if not terms:
+        return ""
+    best = ""
+    best_score = float("-inf")
+    for rank, memory in enumerate(memories[: max(1, k)]):
+        for sentence in SPAN_SPLIT_RE.split(memory.text):
+            tokens = SPAN_TOKEN_RE.findall(sentence)
+            if not tokens:
+                continue
+            present = {t.lower() for t in tokens}
+            sentence_overlap = sum(idf(t) for t in terms if t in present)
+            if sentence_overlap <= 0.0:
+                continue
+            for start in range(len(tokens)):
+                for end in range(start + 1, min(start + 8, len(tokens)) + 1):
+                    span = tokens[start:end]
+                    lowered = [t.lower() for t in span]
+                    if lowered[0] in SPAN_STOP or lowered[-1] in SPAN_STOP:
+                        continue
+                    covered = sum(idf(t) for t in terms if t in set(lowered))
+                    if covered <= 0.0:
+                        continue
+                    score = covered
+                    score += 0.25 * sum(idf(t) for t in set(lowered) if t not in SPAN_STOP and t not in terms)
+                    score -= 0.35 * len(span)
+                    score += 0.5 * sentence_overlap
+                    score -= 0.6 * rank
+                    if score > best_score:
+                        best_score = score
+                        best = " ".join(span).strip(" ,.")
+    return best
+
+
+def answer_question(question: str, memories: Sequence[RetrievedMemory | str], k: int, idf: IdfTable) -> str:
+    items = [_coerce_memory(value) for value in list(memories)[: max(1, k)]]
+    if not items:
+        return REFUSAL
+    kind = _question_kind(question)
+    if kind in ("date", "number"):
+        return extractive_answer(question, items, k)
+    span = _span_answer(question, items, k, idf)
+    return span or extractive_answer(question, items, k)
+
+
+def _question_kind(question: str) -> str:
+    q = question.lower()
+    if re.search(r"\bhow many\b|\bhow much\b|\bhow old\b", q):
+        return "number"
+    if re.search(r"\bwhen\b|\bwhat (day|year|month|date)\b|\bhow long ago\b", q):
+        return "date"
+    return "other"
+
+
 def _mean(values: Sequence[float]) -> float:
     return sum(values) / len(values) if values else 0.0
 
@@ -648,11 +726,12 @@ def _score_conversation(
 ) -> list[QueryScore]:
     for turn in conversation.turns:
         system.ingest(turn)
+    idf_table = IdfTable([turn.text for turn in conversation.turns])
     scores: list[QueryScore] = []
     for item in conversation.qa:
         started = time.perf_counter()
         memories = system.retrieve(item.question, k)
-        answer = extractive_answer(item.question, memories, k)
+        answer = answer_question(item.question, memories, k, idf_table)
         prompt = build_prompt(item.question, memories)
         tokens = count_tokens(prompt)
         latency_ms = (time.perf_counter() - started) * 1000.0
