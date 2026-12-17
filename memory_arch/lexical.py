@@ -86,7 +86,7 @@ class LexicalScorer:
             return 0.0
         ca = Counter(ta)
         cb = Counter(tb)
-        inter = sum(min(ca[k], cb[k]) for k in ca.keys() & cb.keys())
+        inter = sum(min(ca[k], cb[k]) for k in sorted(ca.keys() & cb.keys()))
         na = math.sqrt(sum(v * v for v in ca.values()))
         nb = math.sqrt(sum(v * v for v in cb.values()))
         tok_cos = inter / (na * nb) if na > 0 and nb > 0 else 0.0

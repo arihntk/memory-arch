@@ -414,6 +414,7 @@ class MemorySystem:
             final_score = raw_combined * (0.35 + 0.65 * ep.strength)
             scored.append((final_score, ep, ep_sim, g_score, rec_score))
 
+        scored.sort(key=lambda row: row[1].id)
         scored.sort(key=lambda row: row[0], reverse=True)
         top = scored[:plan.k]
 
@@ -535,6 +536,7 @@ class MemorySystem:
             comb = (w.episodic * lex_s + w.graph * g_s + w.recency * rec_s) * (0.4 + 0.6 * conf)
             ranked.append((comb, text, lex_s, g_s, rec_s, conf, ents))
 
+        ranked.sort(key=lambda row: row[1])
         ranked.sort(key=lambda row: row[0], reverse=True)
         return [
             RetrievedItem(

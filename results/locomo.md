@@ -2,7 +2,7 @@
 
 Command: `python -m memory_arch eval-locomo`
 
-Answers are extracted from retrieved turns by a deterministic span picker; no language model is used. The only memory system is raw retrieval: every turn is stored, ranking uses the lexical scorer, and there is no consolidation, decay, or graph. Category 5 adversarial items are reported separately and are excluded from the main average.
+Answers are extracted from retrieved turns by a deterministic span picker; no language model is used. The only memory system is raw retrieval: every turn is stored, ranking uses the lexical scorer, and there is no consolidation, decay, or graph. Category 5 adversarial items are reported separately and are excluded from the main average. A lexical extractor is weak on this benchmark by construction, so read the figures as retrieval quality, not as generation quality.
 
 Main average covers categories 1 to 4 with top k = 5.
 
