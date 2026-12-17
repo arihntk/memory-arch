@@ -306,8 +306,14 @@ SYSTEMS: dict[str, type] = {
     "raw_retrieval": RawRetrievalSystem,
 }
 
+SYSTEM_NAMES: tuple[str, ...] = ("raw_retrieval", "xmemory")
+
 
 def build_system(name: str) -> MemoryBackend:
+    if name == "xmemory":
+        from memory_arch.xmemory import XMemorySystem
+
+        return XMemorySystem()
     if name not in SYSTEMS:
         raise ValueError(f"unknown memory system: {name}")
     return SYSTEMS[name]()
@@ -878,7 +884,7 @@ def eval_locomo(
     systems: Sequence[str] | None = None,
 ) -> list[SystemScore]:
     conversations = list(load_locomo(data_path))
-    names = list(systems) if systems else list(SYSTEMS)
+    names = list(systems) if systems else list(SYSTEM_NAMES)
     results: list[SystemScore] = []
     for name in names:
         scores: list[QueryScore] = []

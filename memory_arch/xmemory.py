@@ -3,7 +3,6 @@ import re
 from typing import Sequence
 
 from memory_arch.lexical import LexicalScorer, tokenize
-from memory_arch.locomo import SPAN_STOP
 from memory_arch.locomo import MemoryBackend, RetrievedMemory, Turn
 
 
@@ -61,7 +60,9 @@ class Segmenter:
 class XMemorySystem:
     name = "xmemory"
 
-    def __init__(self, max_turns: int = 8, min_similarity: float = 0.0) -> None:
+    def __init__(self, max_turns: int = 8, min_similarity: float = 0.0, theme_width: int = 3, expand_below: int = 0) -> None:
+        self.theme_width = theme_width
+        self.expand_below = expand_below
         self.segmenter = Segmenter(max_turns=max_turns, min_similarity=min_similarity)
         self.scorer = LexicalScorer()
         self.decoupler = Decoupler()
@@ -90,10 +91,31 @@ class XMemorySystem:
             return []
         texts = [unit.text for unit in self.units]
         scores = self.scorer.score_batch(question, texts)
-        order = sorted(range(len(self.units)), key=lambda i: (-scores[i], self.units[i].id))
+        scored_themes = []
+        for theme in self.themes:
+            member = [scores[i] for i in theme.unit_ids] or [0.0]
+            scored_themes.append((0.7 * max(member) + 0.3 * (sum(member) / len(member)), theme.id, theme))
+        scored_themes.sort(key=lambda row: (-row[0], row[1]))
+        pool = sorted({index for _score, _id, theme in scored_themes[: self.theme_width] for index in theme.unit_ids})
+        matched = [index for index in pool if scores[index] > 0.0]
+        ranked = sorted(matched or pool, key=lambda index: (-scores[index], self.units[index].id))
+        terms = set(tokenize(question))
         results: list[RetrievedMemory] = []
-        for index in order[: max(1, k)]:
+        for index in ranked[: max(1, k)]:
             unit = self.units[index]
+            covered = len(terms & set(tokenize(unit.text)))
+            if covered < self.expand_below:
+                segment = self.segments[unit.segment_id]
+                results.append(
+                    RetrievedMemory(
+                        text=segment.text(),
+                        dia_ids=segment.dia_ids,
+                        session_date=segment.session_date,
+                        speaker=", ".join(segment.speakers),
+                        score=round(scores[index], 6),
+                    )
+                )
+                continue
             results.append(
                 RetrievedMemory(
                     text=unit.text,
@@ -165,6 +187,11 @@ class Theme:
     unit_ids: list[int] = field(default_factory=list)
 
 
+STOP = frozenset(
+    "the a an and but or so if then this that these those my your his her their our its me us them him "
+    "we you they he she there here what when where who why how because about from with for to in on at "
+    "by as of not can could would should will may might must do does did is are was were have has had i".split()
+)
 KEY_RE = re.compile(r"\b[A-Z]{2,6}-\d+\b|\b[A-Z][a-z]{2,15}\b")
 
 
@@ -176,7 +203,7 @@ class Hierarchy:
         buckets: dict[str, list[int]] = {}
         leftovers: dict[int, list[int]] = {}
         for unit in units:
-            keys = [k for k in KEY_RE.findall(unit.text[1:]) if k.lower() not in SPAN_STOP and len(k) > 2]
+            keys = [k for k in KEY_RE.findall(unit.text[1:]) if k.lower() not in STOP and len(k) > 2]
             if keys:
                 buckets.setdefault(keys[0].lower(), []).append(unit.id)
             else:
