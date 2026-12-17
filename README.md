@@ -1,13 +1,25 @@
 # memory-arch
 
-Paper: [Human-Inspired Memory Architecture for LLM Agents](https://arxiv.org/abs/2605.08538) by Doga Kerestecioglu, Alexei Robsky, Clemens Vasters, Anshul Sharma and Yitzhak Kesselman (2026).
+Six memory mechanisms for LLM agents, over SQLite and the standard library: consolidation, interference forgetting, engram maturation, reconsolidation, an entity graph, and retrieval over several cues.
 
-The paper argues that agent memory fails in specific ways, and that six cognitive mechanisms each answer one of them: consolidation during idle time, interference based forgetting, engram maturation, reconsolidation on retrieval, an entity knowledge graph, and retrieval that combines several cues.
-
-This repository builds those mechanisms in Python, over SQLite and the standard library.
-
-So far it holds the three storage tiers, a hot cache, an episodic store and an entity graph, plus the importance and forgetting machinery. The pipeline, the calibration pass and the evaluation commands land next.
+## Run
 
 ```bash
 uv sync
+uv run python -m memory_arch demo
+uv run python -m memory_arch eval-all
+uv run python -m memory_arch eval-locomo
 ```
+
+## Results
+
+`results/` holds `ablation.md`, `consolidation.md`, `forgetting.md`, `scaling.md` and `locomo.md`. The synthetic ones are generated from the issue corpus and say so at the top. `locomo.md` is LoCoMo10 scored by token F1 with an extractive answerer, so it measures retrieval and not generation.
+
+## Files
+
+`storage.py` the three tiers. `mechanisms.py` scoring, decay, interference, maturation and reconsolidation. `pipeline.py` the write and read path. `evals.py` and `locomo.py` the evaluations. `cli.py` the commands.
+
+## Paper
+
+Human-Inspired Memory Architecture for LLM Agents. Kerestecioglu et al. 2026.
+https://arxiv.org/abs/2605.08538

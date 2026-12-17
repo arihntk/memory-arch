@@ -8,11 +8,11 @@ Main average covers categories 1 to 4 with top k = 5.
 
 | System | Questions | F1 | EM | Evidence recall@5 | Tokens per query | Latency (ms per query) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| raw_retrieval | 1540 | 14.8% | 2.6% | 53.6% | 270.0 | 43.9 |
+| raw_retrieval | 1540 | 15.6% | 3.6% | 53.6% | 270.0 | 30.0 |
 
 | System | Single hop F1 | Multi hop F1 | Temporal F1 | Open domain F1 |
 | --- | ---: | ---: | ---: | ---: |
-| raw_retrieval | 9.4% | 3.6% | 41.9% | 4.3% |
+| raw_retrieval | 9.4% | 3.6% | 45.7% | 4.3% |
 
 | System | Questions | Refusal accuracy | Evidence recall@5 | Distractor F1 | Distractor EM |
 | --- | ---: | ---: | ---: | ---: | ---: |
