@@ -3,6 +3,7 @@ import re
 from typing import Sequence
 
 from memory_arch.lexical import LexicalScorer, tokenize
+from memory_arch.locomo import SPAN_STOP
 from memory_arch.locomo import MemoryBackend, RetrievedMemory, Turn
 
 
@@ -67,6 +68,8 @@ class XMemorySystem:
         self.turns: list[Turn] = []
         self.segments: list[Segment] = []
         self.units: list[EvidenceUnit] = []
+        self.hierarchy = Hierarchy()
+        self.themes: list[Theme] = []
         self._built = False
 
     def ingest(self, turn: Turn) -> None:
@@ -78,6 +81,7 @@ class XMemorySystem:
             return
         self.segments = self.segmenter.segment(self.turns)
         self.units = self.decoupler.decouple(self.segments)
+        self.themes = self.hierarchy.build(self.units)
         self._built = True
 
     def retrieve(self, question: str, k: int) -> list[RetrievedMemory]:
@@ -152,3 +156,38 @@ class Decoupler:
                         )
                     )
         return units
+
+
+@dataclass
+class Theme:
+    id: int
+    label: str
+    unit_ids: list[int] = field(default_factory=list)
+
+
+KEY_RE = re.compile(r"\b[A-Z]{2,6}-\d+\b|\b[A-Z][a-z]{2,15}\b")
+
+
+class Hierarchy:
+    def __init__(self, min_units: int = 2) -> None:
+        self.min_units = min_units
+
+    def build(self, units: Sequence[EvidenceUnit]) -> list[Theme]:
+        buckets: dict[str, list[int]] = {}
+        leftovers: dict[int, list[int]] = {}
+        for unit in units:
+            keys = [k for k in KEY_RE.findall(unit.text[1:]) if k.lower() not in SPAN_STOP and len(k) > 2]
+            if keys:
+                buckets.setdefault(keys[0].lower(), []).append(unit.id)
+            else:
+                leftovers.setdefault(unit.segment_id, []).append(unit.id)
+        themes: list[Theme] = []
+        for label in sorted(buckets):
+            members = buckets[label]
+            if len(members) < self.min_units:
+                leftovers.setdefault(-1, []).extend(members)
+                continue
+            themes.append(Theme(id=len(themes), label=label, unit_ids=sorted(members)))
+        for segment_id in sorted(leftovers):
+            themes.append(Theme(id=len(themes), label=f"misc {segment_id}", unit_ids=sorted(leftovers[segment_id])))
+        return themes
