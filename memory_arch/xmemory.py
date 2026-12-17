@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+import re
 from typing import Sequence
 
 from memory_arch.lexical import LexicalScorer, tokenize
@@ -62,8 +63,10 @@ class XMemorySystem:
     def __init__(self, max_turns: int = 8, min_similarity: float = 0.0) -> None:
         self.segmenter = Segmenter(max_turns=max_turns, min_similarity=min_similarity)
         self.scorer = LexicalScorer()
+        self.decoupler = Decoupler()
         self.turns: list[Turn] = []
         self.segments: list[Segment] = []
+        self.units: list[EvidenceUnit] = []
         self._built = False
 
     def ingest(self, turn: Turn) -> None:
@@ -74,24 +77,25 @@ class XMemorySystem:
         if self._built:
             return
         self.segments = self.segmenter.segment(self.turns)
+        self.units = self.decoupler.decouple(self.segments)
         self._built = True
 
     def retrieve(self, question: str, k: int) -> list[RetrievedMemory]:
         self._build()
-        if not self.segments:
+        if not self.units:
             return []
-        texts = [segment.text() for segment in self.segments]
+        texts = [unit.text for unit in self.units]
         scores = self.scorer.score_batch(question, texts)
-        order = sorted(range(len(self.segments)), key=lambda i: (-scores[i], self.segments[i].id))
+        order = sorted(range(len(self.units)), key=lambda i: (-scores[i], self.units[i].id))
         results: list[RetrievedMemory] = []
         for index in order[: max(1, k)]:
-            segment = self.segments[index]
+            unit = self.units[index]
             results.append(
                 RetrievedMemory(
-                    text=texts[index],
-                    dia_ids=segment.dia_ids,
-                    session_date=segment.session_date,
-                    speaker=", ".join(segment.speakers),
+                    text=unit.text,
+                    dia_ids=unit.dia_ids,
+                    session_date=unit.session_date,
+                    speaker=unit.speaker,
                     score=round(scores[index], 6),
                 )
             )
@@ -101,3 +105,50 @@ class XMemorySystem:
         self.turns = []
         self.segments = []
         self._built = False
+
+
+@dataclass
+class EvidenceUnit:
+    id: int
+    segment_id: int
+    text: str
+    speaker: str
+    session_date: str
+    dia_ids: tuple[str, ...]
+    context: str
+
+
+SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
+ACK_RE = re.compile(r"^(?:yeah|yes|no|ok|okay|oh|wow|haha|lol|thanks|thank you|sure|right|cool|nice|great|exactly|true|indeed|absolutely)\b", re.I)
+
+
+class Decoupler:
+    def __init__(self, min_chars: int = 24, max_chars: int = 400) -> None:
+        self.min_chars = min_chars
+        self.max_chars = max_chars
+
+    def decouple(self, segments: Sequence[Segment]) -> list[EvidenceUnit]:
+        units: list[EvidenceUnit] = []
+        for segment in segments:
+            context = segment.text()
+            for turn in segment.turns:
+                for sentence in SENTENCE_RE.split(turn.text):
+                    text = sentence.strip(" ,")
+                    if len(text) < self.min_chars or len(text) > self.max_chars:
+                        continue
+                    if text.endswith("?"):
+                        continue
+                    if ACK_RE.match(text):
+                        continue
+                    units.append(
+                        EvidenceUnit(
+                            id=len(units),
+                            segment_id=segment.id,
+                            text=text,
+                            speaker=turn.speaker,
+                            session_date=turn.session_date,
+                            dia_ids=(turn.dia_id,) if turn.dia_id else (),
+                            context=context,
+                        )
+                    )
+        return units
