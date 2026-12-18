@@ -306,7 +306,7 @@ SYSTEMS: dict[str, type] = {
     "raw_retrieval": RawRetrievalSystem,
 }
 
-SYSTEM_NAMES: tuple[str, ...] = ("raw_retrieval", "xmemory")
+SYSTEM_NAMES: tuple[str, ...] = ("raw_retrieval", "xmemory", "mem0_style")
 
 
 def build_system(name: str) -> MemoryBackend:
@@ -314,6 +314,10 @@ def build_system(name: str) -> MemoryBackend:
         from memory_arch.xmemory import XMemorySystem
 
         return XMemorySystem()
+    if name == "mem0_style":
+        from memory_arch.baselines import Mem0StyleSystem
+
+        return Mem0StyleSystem()
     if name not in SYSTEMS:
         raise ValueError(f"unknown memory system: {name}")
     return SYSTEMS[name]()
