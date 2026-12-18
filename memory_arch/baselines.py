@@ -34,6 +34,7 @@ class Fact:
     timestamp: float
     status: str = "active"
     superseded_by: int | None = None
+    sources: list[tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -64,7 +65,7 @@ def _facts_from_turn(turn: Turn) -> list[tuple[str, str]]:
 class Mem0StyleSystem:
     name = "mem0_style"
 
-    def __init__(self, noop_above: float = 0.92, update_above: float = 0.55, recency_weight: float = 0.25) -> None:
+    def __init__(self, noop_above: float = 0.8, update_above: float = 0.45, recency_weight: float = 0.25) -> None:
         self.scorer = LexicalScorer()
         self.noop_above = noop_above
         self.update_above = update_above
@@ -88,7 +89,7 @@ class Mem0StyleSystem:
                     best_score = score
                     best = fact
             if best is not None and best_score >= self.noop_above:
-                best.dia_ids = tuple(dict.fromkeys(best.dia_ids + (turn.dia_id,)))
+                self._absorb(best, turn)
                 continue
             if best is not None and best_score >= self.update_above and best.subject == subject:
                 contradiction = bool(NEGATION_RE.search(best.text)) != bool(NEGATION_RE.search(sentence))
@@ -97,9 +98,9 @@ class Mem0StyleSystem:
                     best.superseded_by = len(self.facts)
                 else:
                     best.text = sentence
-                    best.dia_ids = tuple(dict.fromkeys(best.dia_ids + (turn.dia_id,)))
                     best.session_date = turn.session_date
                     best.timestamp = turn.timestamp
+                    self._absorb(best, turn)
                     continue
             fact_id = len(self.facts)
             self.facts.append(
@@ -111,10 +112,16 @@ class Mem0StyleSystem:
                     session_date=turn.session_date,
                     speaker=turn.speaker,
                     timestamp=turn.timestamp,
+                    sources=[(turn.dia_id, turn.text)] if turn.dia_id else [],
                 )
             )
             for term in set(tokenize(sentence)):
                 self._index.setdefault(term, set()).add(fact_id)
+
+    def _absorb(self, fact: Fact, turn: Turn) -> None:
+        if turn.dia_id and all(dia != turn.dia_id for dia, _text in fact.sources):
+            fact.sources.append((turn.dia_id, turn.text))
+        fact.dia_ids = tuple(dict.fromkeys(dia for dia, _text in fact.sources))
 
     def retrieve(self, question: str, k: int) -> list[RetrievedMemory]:
         active = [fact for fact in self.facts if fact.status == "active"]
