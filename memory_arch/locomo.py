@@ -826,8 +826,8 @@ def _write_report(
     adversarial_rows = []
     for result in results:
         main_rows.append(
-            f"| {result.name} | {result.main_queries} | {_percent(result.f1)} | "
-            f"{_percent(result.em)} | {_percent(result.recall)} | "
+            f"| {result.name} | {result.main_queries} | {_percent(result.recall)} | "
+            f"{_percent(result.f1)} | {_percent(result.em)} | "
             f"{result.tokens_per_query:.1f} | {result.ms_per_query:.1f} |"
         )
         categories = result.by_category
@@ -850,8 +850,9 @@ def _write_report(
         f"or graph. Category 5 adversarial items are reported separately and are excluded "
         f"from the main average. A lexical extractor is weak on this benchmark by construction, "
         f"so read the figures as retrieval quality, not as generation quality.\n\n"
-        f"Main average covers categories 1 to 4 with top k = {k}.\n\n"
-        f"| System | Questions | F1 | EM | Evidence recall@{k} | Tokens per query | Latency (ms per query) |\n"
+        f"Main average covers categories 1 to 4 with top k = {k}. Evidence recall is the primary number, "
+        f"because it is the one that moves when the memory changes; F1 is secondary and is capped by the reader.\n\n"
+        f"| System | Questions | Evidence recall@{k} | F1 | EM | Tokens per query | Latency (ms per query) |\n"
         f"| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n"
         + "\n".join(main_rows)
         + "\n\n"

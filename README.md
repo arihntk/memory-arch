@@ -13,7 +13,7 @@ uv run python -m memory_arch eval-locomo
 
 ## Results
 
-`results/` holds `ablation.md`, `consolidation.md`, `forgetting.md`, `scaling.md` and `locomo.md`. The synthetic ones are generated from the issue corpus and say so at the top. `locomo.md` is LoCoMo10 scored by token F1 with an extractive answerer, so it measures retrieval and not generation. Token F1 cannot see implicit constraints such as user state, goals or values, so this is a measure of factual recall only; LoCoMo Plus (arXiv 2602.10715) sets out what that misses.
+`results/` holds `ablation.md`, `consolidation.md`, `forgetting.md`, `scaling.md` and `locomo.md`. The synthetic ones are generated from the issue corpus and say so at the top. `locomo.md` is LoCoMo10 scored by token F1 with an extractive answerer, so it measures retrieval and not generation. Token F1 cannot see implicit constraints such as user state, goals or values, so this is a measure of factual recall only; LoCoMo Plus (arXiv 2602.10715) sets out what that misses. Evidence recall at 5 is the primary number in that table because it is what moves when the memory changes, while F1 is capped by a reader that has no model behind it.
 
 ## Files
 
