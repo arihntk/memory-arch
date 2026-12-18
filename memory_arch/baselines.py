@@ -36,6 +36,19 @@ class Fact:
     superseded_by: int | None = None
 
 
+@dataclass
+class Edge:
+    id: int
+    src: str
+    relation: str
+    dst: str
+    dia_ids: tuple[str, ...]
+    session_date: str
+    valid_from: float
+    valid_to: float | None = None
+    text: str = ""
+
+
 def _facts_from_turn(turn: Turn) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     for sentence in SENTENCE_RE.split(turn.text):
@@ -129,3 +142,71 @@ class Mem0StyleSystem:
     def close(self) -> None:
         self.facts = []
         self._index = {}
+
+
+class ZepStyleSystem:
+    name = "zep_style"
+
+    def __init__(self) -> None:
+        self.scorer = LexicalScorer()
+        self.edges: list[Edge] = []
+
+    def ingest(self, turn: Turn) -> None:
+        for sentence in SENTENCE_RE.split(turn.text):
+            sentence = sentence.strip(" ,")
+            if len(sentence) < 18 or sentence.endswith("?"):
+                continue
+            names = [n for n in NAME_RE.findall(sentence) if n.lower() not in STOP_ENTITY]
+            verb = VERB_RE.search(sentence)
+            if not names or not verb:
+                continue
+            src = names[0]
+            dst = names[1] if len(names) > 1 else sentence[verb.end():].strip(" ,.")[:60]
+            if not dst:
+                continue
+            relation = verb.group(0).lower()
+            for edge in self.edges:
+                if edge.valid_to is None and edge.src.lower() == src.lower() and edge.relation == relation and edge.dst.lower() != dst.lower():
+                    edge.valid_to = turn.timestamp
+            self.edges.append(
+                Edge(
+                    id=len(self.edges),
+                    src=src,
+                    relation=relation,
+                    dst=dst,
+                    dia_ids=(turn.dia_id,) if turn.dia_id else (),
+                    session_date=turn.session_date,
+                    valid_from=turn.timestamp,
+                    text=f"{src} {relation} {dst}",
+                )
+            )
+
+    def retrieve(self, question: str, k: int) -> list[RetrievedMemory]:
+        if not self.edges:
+            return []
+        question_entities = {e.lower() for e in extract_identifiers(question)}
+        question_entities |= {w.lower() for w in tokenize(question) if w not in STOP_ENTITY}
+        texts = [edge.text for edge in self.edges]
+        scores = self.scorer.score_batch(question, texts)
+        ranked = []
+        for edge, score in zip(self.edges, scores):
+            touch = 0.0
+            if edge.src.lower() in question_entities:
+                touch += 1.0
+            if edge.dst.lower() in question_entities:
+                touch += 0.5
+            current = 1.0 if edge.valid_to is None else 0.6
+            ranked.append((score + 0.4 * touch, current, edge.id, edge, score))
+        ranked.sort(key=lambda row: (-row[0], -row[1], row[2]))
+        return [
+            RetrievedMemory(
+                text=edge.text,
+                dia_ids=edge.dia_ids,
+                session_date=edge.session_date,
+                score=round(score, 6),
+            )
+            for _total, _cur, _id, edge, score in ranked[: max(1, k)]
+        ]
+
+    def close(self) -> None:
+        self.edges = []
